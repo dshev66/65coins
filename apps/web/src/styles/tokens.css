@@ -1,0 +1,61 @@
+:root {
+  color-scheme: light dark;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --expense: #e57373;
+  --income: #26a69a;
+  --accent: #8e8a9a;
+  --fab: #5b6cff;
+  --ios-blue: #007aff;
+  --glass-fill: rgba(255, 255, 255, 0.72);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-height: 64px;
+}
+
+:root,
+[data-theme="light"] {
+  --bg: #f2f2f7;
+  --bg-elevated: #ffffff;
+  --bg-grouped: #e5e5ea;
+  --text: #1c1c1e;
+  --text-secondary: #6c6c70;
+  --separator: rgba(60, 60, 67, 0.12);
+  --tab-inactive: #8e8e93;
+  --header-balance: #1c1c1e;
+  --glass-fill: rgba(255, 255, 255, 0.72);
+}
+
+[data-theme="dark"] {
+  --bg: #1c1b1f;
+  --bg-elevated: #2c2c2e;
+  --bg-grouped: #3a3a3c;
+  --text: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --separator: rgba(84, 84, 88, 0.65);
+  --tab-inactive: #8e8e93;
+  --header-balance: #ffffff;
+  --glass-fill: rgba(58, 58, 60, 0.72);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1b1f;
+    --bg-elevated: #2c2c2e;
+    --bg-grouped: #3a3a3c;
+    --text: #f5f5f7;
+    --text-secondary: #a1a1a6;
+    --separator: rgba(84, 84, 88, 0.65);
+    --tab-inactive: #8e8e93;
+    --header-balance: #ffffff;
+    --glass-fill: rgba(58, 58, 60, 0.72);
+  }
+}

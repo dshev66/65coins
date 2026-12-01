@@ -1,0 +1,23 @@
+{
+  "name": "65coins",
+  "private": true,
+  "version": "0.1.0",
+  "description": "65coins — offline-first personal finance PWA",
+  "packageManager": "pnpm@10.7.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @65coins/web --filter @65coins/api dev",
+    "dev:web": "pnpm --filter @65coins/web dev",
+    "dev:api": "pnpm --filter @65coins/api dev",
+    "build": "pnpm -r --filter @65coins/core --filter @65coins/crypto --filter @65coins/web --filter @65coins/api build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

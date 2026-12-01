@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+tech_requirements
+65coins.code-workspace
+# Builds
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Env & secrets — never commit real values
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# PWA / Vite
+apps/web/dev-dist/
+apps/web/.vite/
+
+# Local data / certs
+*.pem
+*.key
+docker-data/
+apps/api/data/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
