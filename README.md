@@ -37,24 +37,24 @@ Requires **Node ≥ 22** (`node:sqlite`). Full test checklist: [TESTING.md](TEST
 
 ## Deploy (production)
 
-Стек на том же сервере, что и другие сайты: **nginx** (80/443) + **pm2** (API на `127.0.0.1:8787`). Caddy/Docker не используются — порты 80/443 уже заняты nginx.
+Same-server stack as other sites: **nginx** (80/443) + **pm2** (API on `127.0.0.1:8787`). Caddy/Docker are not used — ports 80/443 are already taken by nginx.
 
-### Что нужно заранее
+### Prerequisites
 
-- Сервер с nginx, certbot, pm2, **Node 22** (можно рядом с системным Node 20)
-- DNS A/AAAA → IP сервера для `app.65coins.com` и `api.65coins.com`
-- UFW: только OpenSSH + Nginx Full (порт **8787 не открывать**)
+- Server with nginx, certbot, pm2, **Node 22** (can sit beside system Node 20)
+- DNS A/AAAA → server IP for `app.65coins.com` and `api.65coins.com`
+- UFW: OpenSSH + Nginx Full only (do **not** open port **8787**)
 
-### 1. Код и каталоги
+### 1. Code and directories
 
 ```bash
-# пример layout на akamatera2
-/var/arny/releases/65coins     # исходники + build
-/var/www/app.65coins.com       # статика PWA
-/var/lib/65coins/              # SQLite (владелец deploy, 750)
+# example layout on akamatera2
+/var/arny/releases/65coins     # sources + build
+/var/www/app.65coins.com       # PWA static files
+/var/lib/65coins/              # SQLite (owner deploy, 750)
 ```
 
-Синхронизируй репозиторий в `/var/arny/releases/65coins`, затем:
+Sync the repository into `/var/arny/releases/65coins`, then:
 
 ```bash
 cd /var/arny/releases/65coins
@@ -64,34 +64,34 @@ pnpm --filter @65coins/crypto build
 pnpm --filter @65coins/api build
 ```
 
-### 2. Секреты API
+### 2. API secrets
 
 ```bash
 cp deploy/env.production.example apps/api/.env
 chmod 600 apps/api/.env
-# сгенерируй SESSION_SECRET и TOKEN_ENCRYPTION_KEY:
+# generate SESSION_SECRET and TOKEN_ENCRYPTION_KEY:
 #   openssl rand -hex 32
 ```
 
-| Переменная | Значение |
+| Variable | Value |
 |---|---|
 | `NODE_ENV` | `production` |
-| `HOST` | `127.0.0.1` (обязательно) |
+| `HOST` | `127.0.0.1` (required) |
 | `PORT` | `8787` |
-| `PUBLIC_WEB_URL` | `https://app.65coins.com` (на этапе HTTP — `http://…`) |
-| `CORS_ORIGIN` | то же, что `PUBLIC_WEB_URL` |
+| `PUBLIC_WEB_URL` | `https://app.65coins.com` (during HTTP stage — `http://…`) |
+| `CORS_ORIGIN` | same as `PUBLIC_WEB_URL` |
 | `DATABASE_URL` | `file:/var/lib/65coins/65coins-api.sqlite` |
-| `SESSION_SECRET` | `openssl rand -hex 32` (≥ 32 символа) |
+| `SESSION_SECRET` | `openssl rand -hex 32` (≥ 32 characters) |
 | `TOKEN_ENCRYPTION_KEY` | `openssl rand -hex 32` (64 hex) |
-| `COOKIE_SECURE` | `false` до TLS, затем `true` |
-| Google-поля | пустые на первом деплое |
+| `COOKIE_SECURE` | `false` until TLS, then `true` |
+| Google fields | empty on first deploy |
 
-### 3. Сборка web
+### 3. Web build
 
-`VITE_*` вшиваются **на этапе сборки**:
+`VITE_*` values are baked in **at build time**:
 
 ```bash
-export VITE_API_BASE_URL=https://api.65coins.com   # на этапе HTTP: http://api.65coins.com
+export VITE_API_BASE_URL=https://api.65coins.com   # during HTTP stage: http://api.65coins.com
 export VITE_APP_NAME=65coins
 export VITE_DEFAULT_LOCALE=ru
 pnpm --filter @65coins/web build
@@ -101,7 +101,7 @@ rsync -a --delete apps/web/dist/ /var/www/app.65coins.com/
 ### 4. pm2
 
 ```bash
-# Node 22 binary (не подменять /usr/bin/node, если боты на Node 20)
+# Node 22 binary (do not replace /usr/bin/node if bots still need Node 20)
 export NODE22_BIN=/usr/local/lib/node-v22/bin/node
 pm2 start deploy/ecosystem.config.cjs
 pm2 save
@@ -109,7 +109,7 @@ pm2 save
 
 ### 5. nginx
 
-Конфиги: [deploy/nginx/](deploy/nginx/).
+Configs: [deploy/nginx/](deploy/nginx/).
 
 ```bash
 sudo cp deploy/nginx/app.65coins.com.conf /etc/nginx/sites-available/
@@ -119,54 +119,54 @@ sudo ln -sf /etc/nginx/sites-available/api.65coins.com.conf /etc/nginx/sites-ena
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-### 6. HTTPS (после DNS)
+### 6. HTTPS (after DNS)
 
 ```bash
 sudo certbot --nginx -d app.65coins.com -d api.65coins.com
 ```
 
-Затем в `apps/api/.env`: `PUBLIC_WEB_URL` / `CORS_ORIGIN` на `https://…`, `COOKIE_SECURE=true`; пересобери web с `VITE_API_BASE_URL=https://api.65coins.com`; `pm2 restart 65coins-api`.
+Then in `apps/api/.env`: set `PUBLIC_WEB_URL` / `CORS_ORIGIN` to `https://…`, `COOKIE_SECURE=true`; rebuild web with `VITE_API_BASE_URL=https://api.65coins.com`; `pm2 restart 65coins-api`.
 
-### 7. Проверка
+### 7. Smoke check
 
 - https://app.65coins.com — PWA
 - https://api.65coins.com/health — API
-- `ss -tlnp | grep 8787` — только `127.0.0.1`
+- `ss -tlnp | grep 8787` — only `127.0.0.1`
 
-### 8. Обновление
+### 8. Update
 
 ```bash
 cd /var/arny/releases/65coins
-# sync / pull
+git pull
 pnpm install --frozen-lockfile
-pnpm build   # с нужным VITE_API_BASE_URL
+pnpm build   # with the correct VITE_API_BASE_URL
 rsync -a --delete apps/web/dist/ /var/www/app.65coins.com/
 pm2 restart 65coins-api
 ```
 
-### 9. Бэкап SQLite
+### 9. SQLite backup
 
 ```bash
 cp /var/lib/65coins/65coins-api.sqlite backup-$(date +%F).sqlite
 ```
 
-### Архитектура прод
+### Production architecture
 
 ```
 Internet
    │
    ▼
- nginx :80/:443  ──► /var/www/app.65coins.com  (статика + SPA)
+ nginx :80/:443  ──► /var/www/app.65coins.com  (static + SPA)
                  ──► 127.0.0.1:8787            (pm2 65coins-api)
 ```
 
-## Google OAuth (отдельный этап)
+## Google OAuth (separate stage)
 
 1. Google Cloud Console → OAuth 2.0 **Web** client
 2. Redirect URI: `https://api.65coins.com/auth/google/callback`
 3. JS origins: `https://app.65coins.com`
-4. Включить **Google Drive API**, scope `drive.appdata`
-5. Заполнить `GOOGLE_*` в `apps/api/.env`, `pm2 restart 65coins-api`
+4. Enable **Google Drive API**, scope `drive.appdata`
+5. Fill `GOOGLE_*` in `apps/api/.env`, `pm2 restart 65coins-api`
 
 ## Security notes
 
