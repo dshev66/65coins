@@ -1,33 +1,20 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
 import { SessionProvider } from "./auth/SessionContext";
 import { ensureDefaultSettings } from "./db/database";
 import { applyTheme } from "./hooks/useTheme";
 import i18n from "./i18n";
+import { bootAppUpdate } from "./lib/appUpdate";
 import { materializeDueRecurrencesLocal } from "./lib/materializeRecurrences";
 import "./styles/global.css";
 
 /**
- * Auto-reload when a new service worker activates after deploy.
- * Also re-check for updates when the app returns to foreground
- * (important for iOS standalone PWAs that stay suspended).
+ * Prompt-mode SW registration: Settings shows “Update version” when a new
+ * build is waiting. Also re-check on foreground (iOS standalone PWAs).
  */
-registerSW({
-  immediate: true,
-  onRegisteredSW(_swUrl, registration) {
-    if (!registration) return;
-    const check = () => {
-      void registration.update();
-    };
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") check();
-    });
-    window.addEventListener("focus", check);
-  },
-});
+bootAppUpdate();
 
 async function bootstrap() {
   const settings = await ensureDefaultSettings();

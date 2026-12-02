@@ -3,11 +3,6 @@ import {
   mergeLedgerSnapshots,
   type LedgerSnapshot,
 } from "@65coins/core";
-import {
-  decryptWithPassword,
-  encryptWithPassword,
-  type EncryptedPayload,
-} from "@65coins/crypto";
 import { db } from "../db/database";
 
 export async function buildLocalSnapshot(): Promise<LedgerSnapshot> {
@@ -71,24 +66,18 @@ export async function applySnapshot(
   );
 }
 
-export async function exportEncryptedSnapshot(
-  password: string,
-): Promise<EncryptedPayload> {
-  const snapshot = await buildLocalSnapshot();
-  return encryptWithPassword(JSON.stringify(snapshot), password);
+export async function exportSnapshot(): Promise<LedgerSnapshot> {
+  return buildLocalSnapshot();
 }
 
-export async function importEncryptedSnapshot(
-  payload: EncryptedPayload,
-  password: string,
+export async function importSnapshot(
+  data: unknown,
   mode: "replace" | "merge",
 ): Promise<void> {
-  const plain = await decryptWithPassword(payload, password);
-  const parsed: unknown = JSON.parse(plain);
-  if (!isLedgerSnapshot(parsed)) {
+  if (!isLedgerSnapshot(data)) {
     throw new Error("Invalid 65coins snapshot");
   }
-  await applySnapshot(parsed, mode);
+  await applySnapshot(data, mode);
 }
 
 export function downloadJson(filename: string, data: unknown): void {

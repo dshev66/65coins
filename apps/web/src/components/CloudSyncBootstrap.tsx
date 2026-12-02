@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useSession } from "../auth/SessionContext";
 import { fetchAuthMe } from "../lib/api";
 import { syncWithCloud } from "../lib/cloudSync";
 
@@ -11,15 +10,9 @@ import { syncWithCloud } from "../lib/cloudSync";
  */
 export function CloudSyncBootstrap({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const { sessionPassword } = useSession();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!sessionPassword) {
-      setReady(false);
-      return;
-    }
-
     let cancelled = false;
 
     void (async () => {
@@ -27,7 +20,7 @@ export function CloudSyncBootstrap({ children }: { children: ReactNode }) {
         if (navigator.onLine) {
           const me = await fetchAuthMe();
           if (me.authenticated && me.googleLinked) {
-            await syncWithCloud(sessionPassword);
+            await syncWithCloud();
           }
         }
       } catch (err) {
@@ -40,18 +33,18 @@ export function CloudSyncBootstrap({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [sessionPassword]);
+  }, []);
 
   useEffect(() => {
     const onOnline = () => {
-      if (!sessionPassword || !ready) return;
-      void syncWithCloud(sessionPassword).catch((err) =>
+      if (!ready) return;
+      void syncWithCloud().catch((err) =>
         console.warn("Cloud sync on online failed", err),
       );
     };
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
-  }, [sessionPassword, ready]);
+  }, [ready]);
 
   if (!ready) {
     return (

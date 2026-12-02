@@ -172,7 +172,8 @@ Internet
 
 - Never commit real `.env` files
 - API binds to `127.0.0.1` only; do not open port 8787 in the firewall
-- App password stays on device; server never sees ledger plaintext
+- Optional unlock PIN stays on device as a verifier only (plaintext PIN is never persisted)
+- Ledger backups (local JSON and Google Drive) are **not encrypted** — treat Drive access as access to finances
 - Google refresh tokens encrypted at rest (`TOKEN_ENCRYPTION_KEY`)
 - In production after TLS: `COOKIE_SECURE=true` and strong random secrets
 

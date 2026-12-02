@@ -65,7 +65,11 @@ export async function setUnlockVerifier(
   await db.meta.put({ key: "unlockVerifier", value: verifier });
 }
 
-/** Erase all IndexedDB data on this device (ledger, settings, unlock verifier). */
+export async function clearUnlockVerifier(): Promise<void> {
+  await db.meta.delete("unlockVerifier");
+}
+
+/** Erase all IndexedDB data on this device (ledger, settings, password verifiers). */
 export async function wipeLocalDeviceData(): Promise<void> {
   await Promise.all([
     db.accounts.clear(),

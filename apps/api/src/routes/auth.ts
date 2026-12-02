@@ -50,7 +50,11 @@ export async function registerAuthRoutes(
   });
 
   app.get("/auth/google", async (request, reply) => {
-    assertAuthConfigured(env);
+    try {
+      assertAuthConfigured(env);
+    } catch {
+      return reply.redirect(`${env.PUBLIC_WEB_URL}/settings?google=notconfigured`);
+    }
     pruneStates();
     const state = randomToken(24);
     oauthStates.set(state, Date.now() + 10 * 60_000);

@@ -88,8 +88,8 @@ export function AppHeader() {
           <svg
             className="app-header__settings-icon"
             viewBox="0 0 24 24"
-            width="16"
-            height="16"
+            width="18"
+            height="18"
             aria-hidden
           >
             <path
@@ -101,7 +101,7 @@ export function AppHeader() {
         <p className="app-header__title">
           {" "}
         </p>
-        <span style={{ width: 22 }} aria-hidden />
+        <span style={{ width: 24 }} aria-hidden />
       </div>
       <div className="app-header__balances" aria-label={t("header.featuredAccount")}>
         <span className="balance-chip-acount">

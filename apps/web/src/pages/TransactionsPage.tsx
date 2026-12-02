@@ -50,6 +50,26 @@ function formatCreatedTime(iso: string, locale: string): string {
   }).format(d);
 }
 
+type DayCurrencyTotal = { currency: string; amount: number };
+
+/** Net totals per currency (no FX). Income +, expense −, transfer ignored. */
+function totalsByCurrency(
+  items: Iterable<{ type: string; amount: number; currency: string }>,
+): DayCurrencyTotal[] {
+  const byCurrency = new Map<string, number>();
+  for (const item of items) {
+    if (item.type === "transfer") continue;
+    const signed = item.type === "income" ? item.amount : -item.amount;
+    byCurrency.set(
+      item.currency,
+      (byCurrency.get(item.currency) ?? 0) + signed,
+    );
+  }
+  return [...byCurrency.entries()]
+    .map(([currency, amount]) => ({ currency, amount }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
 function txTitle(
   tx: Transaction,
   accountName: Map<string, string>,
@@ -117,11 +137,7 @@ export function TransactionsPage() {
       .map(([date, items]) => ({
         date,
         items,
-        dayTotal: items.reduce(
-          (sum, i) => sum + (i.type === "income" ? i.amount : -i.amount),
-          0,
-        ),
-        currency: items[0]?.currency ?? "RUB",
+        dayTotals: totalsByCurrency(items),
       }));
   }, [data, today, period]);
 
@@ -145,17 +161,7 @@ export function TransactionsPage() {
         return {
           date,
           items: sorted,
-          dayTotal: sorted.reduce(
-            (sum, tx) =>
-              sum +
-              (tx.type === "income"
-                ? tx.amount
-                : tx.type === "expense"
-                  ? -tx.amount
-                  : 0),
-            0,
-          ),
-          currency: sorted[0]?.currency ?? "RUB",
+          dayTotals: totalsByCurrency(sorted),
         };
       });
   }, [data, period]);
@@ -192,18 +198,23 @@ export function TransactionsPage() {
                     <strong>
                       {dayHeading(group.date, today, i18n.language, t)}
                     </strong>
-                    <span
-                      className={
-                        group.dayTotal < 0
-                          ? "amount amount--expense"
-                          : "amount amount--income"
-                      }
-                    >
-                      {formatMoney(
-                        Math.abs(group.dayTotal),
-                        group.currency,
-                        i18n.language,
-                      )}
+                    <span className="day-group__totals">
+                      {group.dayTotals.map((total) => (
+                        <span
+                          key={total.currency}
+                          className={
+                            total.amount < 0
+                              ? "amount amount--expense"
+                              : "amount amount--income"
+                          }
+                        >
+                          {formatMoney(
+                            Math.abs(total.amount),
+                            total.currency,
+                            i18n.language,
+                          )}
+                        </span>
+                      ))}
                     </span>
                   </div>
                   <ul className="list">
@@ -256,18 +267,23 @@ export function TransactionsPage() {
                 <strong>
                   {dayHeading(group.date, today, i18n.language, t)}
                 </strong>
-                <span
-                  className={
-                    group.dayTotal < 0
-                      ? "amount amount--expense"
-                      : "amount amount--income"
-                  }
-                >
-                  {formatMoney(
-                    Math.abs(group.dayTotal),
-                    group.currency,
-                    i18n.language,
-                  )}
+                <span className="day-group__totals">
+                  {group.dayTotals.map((total) => (
+                    <span
+                      key={total.currency}
+                      className={
+                        total.amount < 0
+                          ? "amount amount--expense"
+                          : "amount amount--income"
+                      }
+                    >
+                      {formatMoney(
+                        Math.abs(total.amount),
+                        total.currency,
+                        i18n.language,
+                      )}
+                    </span>
+                  ))}
                 </span>
               </div>
               <ul className="list">

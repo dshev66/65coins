@@ -26,6 +26,26 @@ export async function fetchAuthMe(): Promise<AuthMe> {
   return (await res.json()) as AuthMe;
 }
 
+export async function fetchApiHealth(): Promise<{
+  ok: boolean;
+  authConfigured: boolean;
+}> {
+  try {
+    const res = await apiFetch("/health");
+    if (!res.ok) return { ok: false, authConfigured: false };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      authConfigured?: boolean;
+    };
+    return {
+      ok: Boolean(data.ok),
+      authConfigured: Boolean(data.authConfigured),
+    };
+  } catch {
+    return { ok: false, authConfigured: false };
+  }
+}
+
 export function googleConnectUrl(): string {
   return `${API_BASE}/auth/google`;
 }
@@ -36,19 +56,19 @@ export async function logoutApi(): Promise<void> {
 
 export async function pullLatestBackup(): Promise<{
   meta: { updatedAt: string | null; byteSize: number | null };
-  payload: import("@65coins/crypto").EncryptedPayload;
+  payload: import("@65coins/core").LedgerSnapshot;
 } | null> {
   const res = await apiFetch("/backups/latest");
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Pull failed: ${res.status}`);
   return (await res.json()) as {
     meta: { updatedAt: string | null; byteSize: number | null };
-    payload: import("@65coins/crypto").EncryptedPayload;
+    payload: import("@65coins/core").LedgerSnapshot;
   };
 }
 
 export async function pushLatestBackup(
-  payload: import("@65coins/crypto").EncryptedPayload,
+  payload: import("@65coins/core").LedgerSnapshot,
 ): Promise<void> {
   const res = await apiFetch("/backups/latest", {
     method: "PUT",

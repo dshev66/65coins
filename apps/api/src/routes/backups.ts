@@ -12,15 +12,23 @@ import {
   uploadBackup,
 } from "../google/drive.js";
 
+/** Plaintext LedgerSnapshot — backups are not encrypted. */
 const payloadSchema = z.object({
-  v: z.literal(1),
-  alg: z.literal("AES-GCM"),
-  kdf: z.literal("PBKDF2-SHA256"),
-  iterations: z.number().int().positive(),
-  salt: z.string().min(1),
-  iv: z.string().min(1),
-  ciphertext: z.string().min(1),
+  schemaVersion: z.literal(1),
+  exportedAt: z.string().min(1),
+  app: z.literal("65coins"),
+  accounts: z.array(z.unknown()),
+  categories: z.array(z.unknown()),
+  transactions: z.array(z.unknown()),
+  recurrences: z.array(z.unknown()),
+  settings: z.record(z.string(), z.unknown()),
 });
+
+function looksLikeLegacyEncrypted(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return v.alg === "AES-GCM" && typeof v.ciphertext === "string";
+}
 
 export async function registerBackupRoutes(
   app: FastifyInstance,
@@ -59,6 +67,14 @@ export async function registerBackupRoutes(
     } catch {
       return reply.code(502).send({ error: "Corrupt backup payload" });
     }
+
+    if (looksLikeLegacyEncrypted(payload)) {
+      return reply.code(502).send({
+        error:
+          "Legacy encrypted backup is no longer supported. Push a new plaintext backup from the app.",
+      });
+    }
+
     const parsed = payloadSchema.safeParse(payload);
     if (!parsed.success) {
       return reply.code(502).send({ error: "Invalid backup schema" });
@@ -82,7 +98,7 @@ export async function registerBackupRoutes(
 
     const parsed = payloadSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: "Invalid encrypted payload" });
+      return reply.code(400).send({ error: "Invalid ledger snapshot" });
     }
 
     const accessToken = await getValidAccessToken(env, user.id);

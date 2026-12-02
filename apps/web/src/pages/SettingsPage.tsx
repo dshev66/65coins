@@ -1,5 +1,4 @@
 import type { Locale, Theme } from "@65coins/core";
-import type { EncryptedPayload } from "@65coins/crypto";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,41 +7,62 @@ import { useSession } from "../auth/SessionContext";
 import { db, ensureDefaultSettings, wipeLocalDeviceData } from "../db/database";
 import { THEME_STORAGE_KEY } from "../hooks/useTheme";
 import {
+  fetchApiHealth,
   fetchAuthMe,
   googleConnectUrl,
   logoutApi,
   type AuthMe,
 } from "../lib/api";
+import { useAppUpdate } from "../lib/appUpdate";
 import { syncWithCloud } from "../lib/cloudSync";
 import { replaceLedgerFromOneMoneyCsv } from "../lib/importOneMoney";
 import {
   downloadJson,
-  exportEncryptedSnapshot,
-  importEncryptedSnapshot,
+  exportSnapshot,
+  importSnapshot,
 } from "../lib/ledgerSnapshot";
+
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "");
+}
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
-  const { sessionPassword, changePassword, lock, refreshPasswordState } =
-    useSession();
+  const {
+    hasUnlockPassword,
+    setupUnlockPassword,
+    changeUnlockPassword,
+    clearUnlockPassword,
+    lock,
+    refreshPasswordState,
+  } = useSession();
+  const { needRefresh, applyUpdate } = useAppUpdate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [currentPw, setCurrentPw] = useState("");
-  const [nextPw, setNextPw] = useState("");
   const [auth, setAuth] = useState<AuthMe | null>(null);
+  const [authConfigured, setAuthConfigured] = useState<boolean | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+
+  const [unlockCurrent, setUnlockCurrent] = useState("");
+  const [unlockNext, setUnlockNext] = useState("");
+  const [unlockConfirm, setUnlockConfirm] = useState("");
 
   const settings = useLiveQuery(async () => {
     await ensureDefaultSettings();
     return db.settings.get("settings");
   });
 
+  const googleLinked = Boolean(auth?.authenticated && auth.googleLinked);
+
   async function refreshAuth() {
     try {
-      setAuth(await fetchAuthMe());
+      const [me, health] = await Promise.all([fetchAuthMe(), fetchApiHealth()]);
+      setAuth(me);
+      setAuthConfigured(health.authConfigured);
     } catch {
       setAuth({ authenticated: false });
+      setAuthConfigured(false);
     }
   }
 
@@ -106,14 +126,10 @@ export function SettingsPage() {
     }
   }
 
-  async function onExportEncrypted() {
-    if (!sessionPassword) {
-      setStatus(t("auth.sessionRequired"));
-      return;
-    }
+  async function onExportBackup() {
     setBusy(true);
     try {
-      const payload = await exportEncryptedSnapshot(sessionPassword);
+      const payload = await exportSnapshot();
       const stamp = new Date().toISOString().slice(0, 10);
       downloadJson(`65coins-backup-${stamp}.json`, payload);
       setStatus(t("settings.exportOk"));
@@ -124,16 +140,13 @@ export function SettingsPage() {
     }
   }
 
-  async function onImportEncrypted(file: File | null, mode: "merge" | "replace") {
-    if (!file || !sessionPassword) {
-      setStatus(t("auth.sessionRequired"));
-      return;
-    }
+  async function onImportBackup(file: File | null, mode: "merge" | "replace") {
+    if (!file) return;
     setBusy(true);
     setStatus(null);
     try {
-      const parsed = JSON.parse(await file.text()) as EncryptedPayload;
-      await importEncryptedSnapshot(parsed, sessionPassword, mode);
+      const parsed: unknown = JSON.parse(await file.text());
+      await importSnapshot(parsed, mode);
       setStatus(
         mode === "merge" ? t("settings.importMergeOk") : t("settings.importReplaceOk"),
       );
@@ -148,31 +161,81 @@ export function SettingsPage() {
     }
   }
 
-  async function onChangePassword() {
+  async function onSetupUnlockPassword() {
     setBusy(true);
     setStatus(null);
     try {
-      const ok = await changePassword(currentPw, nextPw);
+      if (unlockNext.length < 4) {
+        setStatus(t("auth.passwordTooShort"));
+        return;
+      }
+      if (unlockNext !== unlockConfirm) {
+        setStatus(t("auth.passwordMismatch"));
+        return;
+      }
+      await setupUnlockPassword(unlockNext);
+      setUnlockNext("");
+      setUnlockConfirm("");
+      setStatus(t("auth.setupPasswordOk"));
+    } catch {
+      setStatus(t("auth.setupPasswordFail"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onChangeUnlockPassword() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      if (unlockNext.length < 4) {
+        setStatus(t("auth.passwordTooShort"));
+        return;
+      }
+      if (unlockNext !== unlockConfirm) {
+        setStatus(t("auth.passwordMismatch"));
+        return;
+      }
+      const ok = await changeUnlockPassword(unlockCurrent, unlockNext);
       if (!ok) {
         setStatus(t("auth.changePasswordFail"));
         return;
       }
-      setCurrentPw("");
-      setNextPw("");
+      setUnlockCurrent("");
+      setUnlockNext("");
+      setUnlockConfirm("");
       setStatus(t("auth.changePasswordOk"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function onSyncNow() {
-    if (!sessionPassword) {
-      setStatus(t("auth.sessionRequired"));
-      return;
+  async function onClearUnlockPassword() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      if (!unlockCurrent) {
+        setStatus(t("auth.currentPasswordRequired"));
+        return;
+      }
+      const ok = await clearUnlockPassword(unlockCurrent);
+      if (!ok) {
+        setStatus(t("auth.badPassword"));
+        return;
+      }
+      setUnlockCurrent("");
+      setUnlockNext("");
+      setUnlockConfirm("");
+      setStatus(t("settings.clearUnlockPasswordOk"));
+    } finally {
+      setBusy(false);
     }
+  }
+
+  async function onSyncNow() {
     setBusy(true);
     try {
-      await syncWithCloud(sessionPassword);
+      await syncWithCloud();
       await refreshAuth();
       setStatus(t("settings.googleSyncOk"));
     } catch (err) {
@@ -276,94 +339,158 @@ export function SettingsPage() {
 
       <h3 className="section-title">{t("settings.security")}</h3>
       <div className="settings-stack">
-        <input
-          type="password"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder={t("auth.password")}
-          value={currentPw}
-          onChange={(e) => setCurrentPw(e.target.value.replace(/\D/g, ""))}
-          autoComplete="current-password"
-        />
-        <input
-          type="password"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder={t("auth.newPassword")}
-          value={nextPw}
-          onChange={(e) => setNextPw(e.target.value.replace(/\D/g, ""))}
-          autoComplete="new-password"
-        />
-        <button
-          type="button"
-          className="settings-btn settings-btn--primary"
-          disabled={busy}
-          onClick={() => void onChangePassword()}
-        >
-          {t("auth.changePassword")}
-        </button>
-        <button type="button" className="settings-btn" onClick={lock}>
-          {t("auth.lock")}
-        </button>
-      </div>
-
-      <h3 className="section-title">{t("settings.googleBackup")}</h3>
-      <div className="settings-stack">
         <p className="muted" style={{ margin: 0 }}>
-          {auth?.authenticated && auth.googleLinked
-            ? t("settings.googleConnected", { email: auth.email })
-            : t("settings.googleNotConnected")}
+          {t("settings.unlockPasswordHint")}
         </p>
-        {auth?.lastBackupAt ? (
-          <p className="muted" style={{ margin: 0 }}>
-            {t("settings.googleLastBackup", { when: auth.lastBackupAt })}
-          </p>
-        ) : null}
-        {auth?.authenticated && auth.googleLinked ? (
+        {hasUnlockPassword ? (
           <>
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={t("auth.currentPassword")}
+              value={unlockCurrent}
+              onChange={(e) => setUnlockCurrent(digitsOnly(e.target.value))}
+              autoComplete="current-password"
+            />
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={t("auth.newPassword")}
+              value={unlockNext}
+              onChange={(e) => setUnlockNext(digitsOnly(e.target.value))}
+              autoComplete="new-password"
+            />
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={t("auth.confirmPassword")}
+              value={unlockConfirm}
+              onChange={(e) => setUnlockConfirm(digitsOnly(e.target.value))}
+              autoComplete="new-password"
+            />
             <button
               type="button"
               className="settings-btn settings-btn--primary"
               disabled={busy}
-              onClick={() => void onSyncNow()}
+              onClick={() => void onChangeUnlockPassword()}
             >
-              {t("settings.googleSyncNow")}
+              {t("settings.changeUnlockPassword")}
             </button>
             <button
               type="button"
               className="settings-btn"
               disabled={busy}
-              onClick={() => void onDisconnectGoogle()}
+              onClick={() => void onClearUnlockPassword()}
             >
-              {t("settings.googleDisconnect")}
+              {t("settings.clearUnlockPassword")}
             </button>
           </>
         ) : (
-          <a className="settings-btn settings-btn--primary" href={googleConnectUrl()}>
-            {t("settings.googleConnect")}
-          </a>
+          <>
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={t("auth.newPassword")}
+              value={unlockNext}
+              onChange={(e) => setUnlockNext(digitsOnly(e.target.value))}
+              autoComplete="new-password"
+            />
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={t("auth.confirmPassword")}
+              value={unlockConfirm}
+              onChange={(e) => setUnlockConfirm(digitsOnly(e.target.value))}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className="settings-btn settings-btn--primary"
+              disabled={busy}
+              onClick={() => void onSetupUnlockPassword()}
+            >
+              {t("settings.setUnlockPassword")}
+            </button>
+          </>
         )}
       </div>
 
+      {authConfigured ? (
+        <>
+          <h3 className="section-title">{t("settings.googleBackup")}</h3>
+          <div className="settings-stack">
+            <p className="muted" style={{ margin: 0 }}>
+              {t("settings.backupUnencryptedNotice")}
+            </p>
+            <p className="muted" style={{ margin: 0 }}>
+              {googleLinked
+                ? t("settings.googleConnected", { email: auth?.email })
+                : t("settings.googleNotConnected")}
+            </p>
+            {auth?.lastBackupAt ? (
+              <p className="muted" style={{ margin: 0 }}>
+                {t("settings.googleLastBackup", { when: auth.lastBackupAt })}
+              </p>
+            ) : null}
+
+            {googleLinked ? (
+              <>
+                <button
+                  type="button"
+                  className="settings-btn settings-btn--primary"
+                  disabled={busy}
+                  onClick={() => void onSyncNow()}
+                >
+                  {t("settings.googleSyncNow")}
+                </button>
+                <button
+                  type="button"
+                  className="settings-btn"
+                  disabled={busy}
+                  onClick={() => void onDisconnectGoogle()}
+                >
+                  {t("settings.googleDisconnect")}
+                </button>
+              </>
+            ) : (
+              <a
+                className="settings-btn settings-btn--primary"
+                href={googleConnectUrl()}
+              >
+                {t("settings.googleConnect")}
+              </a>
+            )}
+          </div>
+        </>
+      ) : null}
+
       <h3 className="section-title">{t("settings.backup")}</h3>
       <div className="settings-stack">
+        <p className="muted" style={{ margin: 0 }}>
+          {t("settings.backupUnencryptedNotice")}
+        </p>
         <div className="settings-action">
           <div className="settings-action__text">
-            <div>{t("settings.exportEncrypted")}</div>
-            <div className="muted">{t("settings.exportEncryptedHint")}</div>
+            <div>{t("settings.exportBackup")}</div>
+            <div className="muted">{t("settings.exportBackupHint")}</div>
           </div>
           <button
             type="button"
             className="settings-btn settings-btn--compact"
             disabled={busy}
-            onClick={() => void onExportEncrypted()}
+            onClick={() => void onExportBackup()}
           >
             {t("settings.export")}
           </button>
         </div>
         <div className="settings-action">
           <div className="settings-action__text">
-            <div>{t("settings.importEncryptedMerge")}</div>
+            <div>{t("settings.importBackupMerge")}</div>
           </div>
           <label className="settings-btn settings-btn--compact">
             {t("settings.chooseFile")}
@@ -373,15 +500,15 @@ export function SettingsPage() {
               hidden
               disabled={busy}
               onChange={(e) =>
-                void onImportEncrypted(e.target.files?.[0] ?? null, "merge")
+                void onImportBackup(e.target.files?.[0] ?? null, "merge")
               }
             />
           </label>
         </div>
         <div className="settings-action">
           <div className="settings-action__text">
-            <div>{t("settings.importEncryptedReplace")}</div>
-            <div className="muted">{t("settings.importEncryptedReplaceHint")}</div>
+            <div>{t("settings.importBackupReplace")}</div>
+            <div className="muted">{t("settings.importBackupReplaceHint")}</div>
           </div>
           <label className="settings-btn settings-btn--compact">
             {t("settings.chooseFile")}
@@ -391,7 +518,7 @@ export function SettingsPage() {
               hidden
               disabled={busy}
               onChange={(e) =>
-                void onImportEncrypted(e.target.files?.[0] ?? null, "replace")
+                void onImportBackup(e.target.files?.[0] ?? null, "replace")
               }
             />
           </label>
@@ -455,16 +582,32 @@ export function SettingsPage() {
 
       {status ? <p className="muted">{status}</p> : null}
 
-      <p className="muted settings-version" style={{ marginTop: "1.5rem" }}>
-        {t("settings.appVersion", { version: __APP_VERSION__ })}
-        <br />
-        {t("settings.appReleasedAt", {
-          releasedAt: new Date(__APP_RELEASED_AT__).toLocaleString(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }),
-        })}
-      </p>
+      <div className="settings-version" style={{ marginTop: "1.5rem" }}>
+        {needRefresh ? (
+          <div className="settings-stack" style={{ marginBottom: "0.75rem" }}>
+            <p className="muted" style={{ margin: 0 }}>
+              {t("settings.updateVersionHint")}
+            </p>
+            <button
+              type="button"
+              className="settings-btn settings-btn--primary"
+              onClick={() => applyUpdate()}
+            >
+              {t("settings.updateVersion")}
+            </button>
+          </div>
+        ) : null}
+        <p className="muted" style={{ margin: 0 }}>
+          {t("settings.appVersion", { version: __APP_VERSION__ })}
+          <br />
+          {t("settings.appReleasedAt", {
+            releasedAt: new Date(__APP_RELEASED_AT__).toLocaleString(i18n.language, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            }),
+          })}
+        </p>
+      </div>
     </section>
   );
 }

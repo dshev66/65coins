@@ -24,9 +24,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: "autoUpdate",
+        registerType: "prompt",
         // Registration happens in main.tsx via virtual:pwa-register
-        // (needed for auto page reload after deploy).
+        // (Settings “Update version” calls updateSW(true)).
         injectRegister: false,
         includeAssets: ["favicon.svg", "apple-touch-icon.png"],
         manifest: {

@@ -13,6 +13,11 @@ export const APP_COLORS = [
   "#FFB74D",
   "#A1887F",
   "#90A4AE",
+  "#FF8A65",
+  "#4DD0E1",
+  "#AED581",
+  "#9575CD",
+  "#F48FB1",
 ] as const;
 
 export type AppColor = (typeof APP_COLORS)[number];
