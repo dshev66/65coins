@@ -39,6 +39,7 @@ export function SettingsPage() {
   const { needRefresh, applyUpdate } = useAppUpdate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authConfigured, setAuthConfigured] = useState<boolean | null>(null);
@@ -56,13 +57,11 @@ export function SettingsPage() {
   const googleLinked = Boolean(auth?.authenticated && auth.googleLinked);
 
   async function refreshAuth() {
-    try {
-      const [me, health] = await Promise.all([fetchAuthMe(), fetchApiHealth()]);
-      setAuth(me);
+    const [me, health] = await Promise.all([fetchAuthMe(), fetchApiHealth()]);
+    setAuth(me);
+    // Only update when health answered — a network blip must not hide Google UI.
+    if (health.authConfigured !== null) {
       setAuthConfigured(health.authConfigured);
-    } catch {
-      setAuth({ authenticated: false });
-      setAuthConfigured(false);
     }
   }
 
@@ -234,11 +233,15 @@ export function SettingsPage() {
 
   async function onSyncNow() {
     setBusy(true);
+    setStatus(null);
+    setStatusError(false);
     try {
       await syncWithCloud();
       await refreshAuth();
+      setStatusError(false);
       setStatus(t("settings.googleSyncOk"));
     } catch (err) {
+      setStatusError(true);
       setStatus(
         t("settings.googleSyncError", {
           message: err instanceof Error ? err.message : String(err),
@@ -420,7 +423,7 @@ export function SettingsPage() {
         )}
       </div>
 
-      {authConfigured ? (
+      {authConfigured || googleLinked ? (
         <>
           <h3 className="section-title">{t("settings.googleBackup")}</h3>
           <div className="settings-stack">
@@ -457,14 +460,14 @@ export function SettingsPage() {
                   {t("settings.googleDisconnect")}
                 </button>
               </>
-            ) : (
+            ) : authConfigured ? (
               <a
                 className="settings-btn settings-btn--primary"
                 href={googleConnectUrl()}
               >
                 {t("settings.googleConnect")}
               </a>
-            )}
+            ) : null}
           </div>
         </>
       ) : null}
@@ -580,7 +583,9 @@ export function SettingsPage() {
         )}
       </div>
 
-      {status ? <p className="muted">{status}</p> : null}
+      {status ? (
+        <p className={statusError ? "form-error" : "muted"}>{status}</p>
+      ) : null}
 
       <div className="settings-version" style={{ marginTop: "1.5rem" }}>
         {needRefresh ? (

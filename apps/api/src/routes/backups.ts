@@ -69,9 +69,9 @@ export async function registerBackupRoutes(
     }
 
     if (looksLikeLegacyEncrypted(payload)) {
+      // Client treats this as "no usable remote" and overwrites with plaintext on push.
       return reply.code(502).send({
-        error:
-          "Legacy encrypted backup is no longer supported. Push a new plaintext backup from the app.",
+        error: "Legacy encrypted backup is no longer supported. Push a new plaintext backup from the app.",
       });
     }
 

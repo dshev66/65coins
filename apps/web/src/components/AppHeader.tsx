@@ -98,26 +98,23 @@ export function AppHeader() {
             />
           </svg>
         </Link>
-        <p className="app-header__title">
-          {" "}
-        </p>
-        <span style={{ width: 24 }} aria-hidden />
-      </div>
-      <div className="app-header__balances" aria-label={t("header.featuredAccount")}>
-        <span className="balance-chip-acount">
-          {featured?.account.name ?? t("header.allAccounts")}:{" "}
-        </span>
-        {!featured ? (
-          <span className="balance-chip balance-chip--empty">—</span>
-        ) : (
-          <span className="balance-chip">
-            {formatMoney(
-              featured.balance,
-              featured.account.currency,
-              i18n.language,
-            )}
+        <div className="app-header__balances" aria-label={t("header.featuredAccount")}>
+          <span className="balance-chip-acount">
+            {featured?.account.name ?? t("header.allAccounts")}:{" "}
           </span>
-        )}
+          {!featured ? (
+            <span className="balance-chip balance-chip--empty">—</span>
+          ) : (
+            <span className="balance-chip">
+              {formatMoney(
+                featured.balance,
+                featured.account.currency,
+                i18n.language,
+              )}
+            </span>
+          )}
+        </div>
+        <span className="app-header__bar-spacer" aria-hidden />
       </div>
       <p className="status-bar">
         {online ? t("common.online") : t("common.offline")}

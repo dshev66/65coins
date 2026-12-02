@@ -21,18 +21,23 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export async function fetchAuthMe(): Promise<AuthMe> {
-  const res = await apiFetch("/auth/me");
-  if (!res.ok) return { authenticated: false };
-  return (await res.json()) as AuthMe;
+  try {
+    const res = await apiFetch("/auth/me");
+    if (!res.ok) return { authenticated: false };
+    return (await res.json()) as AuthMe;
+  } catch {
+    return { authenticated: false };
+  }
 }
 
 export async function fetchApiHealth(): Promise<{
   ok: boolean;
-  authConfigured: boolean;
+  /** null when health could not be read — caller must keep previous value */
+  authConfigured: boolean | null;
 }> {
   try {
     const res = await apiFetch("/health");
-    if (!res.ok) return { ok: false, authConfigured: false };
+    if (!res.ok) return { ok: false, authConfigured: null };
     const data = (await res.json()) as {
       ok?: boolean;
       authConfigured?: boolean;
@@ -42,7 +47,7 @@ export async function fetchApiHealth(): Promise<{
       authConfigured: Boolean(data.authConfigured),
     };
   } catch {
-    return { ok: false, authConfigured: false };
+    return { ok: false, authConfigured: null };
   }
 }
 
@@ -60,7 +65,25 @@ export async function pullLatestBackup(): Promise<{
 } | null> {
   const res = await apiFetch("/backups/latest");
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Pull failed: ${res.status}`);
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const body = (await res.json()) as { error?: string };
+      detail = body.error ?? "";
+    } catch {
+      detail = await res.text().catch(() => "");
+    }
+    // Legacy AES backup: treat as empty remote so push can overwrite with plaintext.
+    if (
+      res.status === 502 &&
+      /legacy encrypted/i.test(detail)
+    ) {
+      return null;
+    }
+    throw new Error(
+      detail ? `Pull failed: ${res.status} ${detail}` : `Pull failed: ${res.status}`,
+    );
+  }
   return (await res.json()) as {
     meta: { updatedAt: string | null; byteSize: number | null };
     payload: import("@65coins/core").LedgerSnapshot;
@@ -75,8 +98,16 @@ export async function pushLatestBackup(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Push failed: ${res.status} ${text}`);
+    let detail = "";
+    try {
+      const body = (await res.json()) as { error?: string };
+      detail = body.error ?? "";
+    } catch {
+      detail = await res.text().catch(() => "");
+    }
+    throw new Error(
+      detail ? `Push failed: ${res.status} ${detail}` : `Push failed: ${res.status}`,
+    );
   }
 }
 
