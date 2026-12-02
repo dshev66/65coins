@@ -81,10 +81,10 @@ html[data-standalone="1"] .app-shell {
 .app-header__bar {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
-  /* Was two rows (~22px bar + balances); keep that vertical space in one row. */
-  min-height: 42px;
+  /* Was two rows (~22px bar + balances); +10px after balance size bump. */
+  min-height: 52px;
 }
 
 .app-header__settings {
@@ -122,7 +122,7 @@ html[data-standalone="1"] .app-shell {
 }
 
 .balance-chip {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--header-balance);
   letter-spacing: -0.02em;
@@ -1196,11 +1196,83 @@ html[data-standalone="1"] .app-shell {
   text-align: center;
 }
 
+.overview-balance__label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.currency-amount-table {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  column-gap: 10px;
+  row-gap: 2px;
+  justify-content: center;
+  align-items: baseline;
+  width: fit-content;
+  margin-inline: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.currency-amount-table__row {
+  display: contents;
+}
+
+.currency-amount-table__currency {
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.currency-amount-table__amount {
+  text-align: right;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.currency-amount-table--compact {
+  column-gap: 8px;
+  row-gap: 1px;
+}
+
+.currency-amount-table--compact .currency-amount-table__currency {
+  font-size: 11px;
+}
+
+.currency-amount-table--compact .currency-amount-table__amount {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.donut-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 16px;
+  margin: 16px 0;
+}
+
 .donut {
   position: relative;
   width: 180px;
   height: 180px;
-  margin: 16px auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.overview-cat-amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.overview-cat-amounts__row {
+  text-align: right;
 }
 
 .donut__svg {

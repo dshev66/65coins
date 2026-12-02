@@ -48,6 +48,41 @@ export function sumExpensesIncome(
   return { expenses, income };
 }
 
+/** Currencies that appear on income/expense txs in the period (sorted). */
+export function currenciesInPeriod(
+  transactions: Transaction[],
+  period: PeriodFilter,
+): string[] {
+  const set = new Set<string>();
+  for (const tx of transactions) {
+    if (tx.deletedAt || !inPeriod(tx.date, period)) continue;
+    if (tx.type !== "expense" && tx.type !== "income") continue;
+    set.add(tx.currency);
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+export interface PeriodCurrencyFlow {
+  currency: string;
+  expenses: number;
+  income: number;
+  balance: number;
+}
+
+export function periodFlowsByCurrency(
+  transactions: Transaction[],
+  period: PeriodFilter,
+): PeriodCurrencyFlow[] {
+  return currenciesInPeriod(transactions, period).map((currency) => {
+    const { expenses, income } = sumExpensesIncome(
+      transactions,
+      period,
+      currency,
+    );
+    return { currency, expenses, income, balance: income - expenses };
+  });
+}
+
 export function totalsByCategory(
   transactions: Transaction[],
   categories: Category[],
